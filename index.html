@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>お守りん 安否確認モニター</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    .header { padding: 16px; text-align: center; color: white; font-weight: bold; }
+    .status-sos { background-color: #d32f2f; }   /* SOS時は赤 */
+    .status-safe { background-color: #2e7d32; }  /* 安全時は緑 */
+    .status-wait { background-color: #546e7a; }
+    #map { height: calc(100vh - 110px); width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="status-banner" class="header status-wait">
+    <div id="status-text" style="font-size: 1.4rem;">データ取得中...</div>
+    <div id="time-text" style="font-size: 0.9rem; margin-top: 4px;"></div>
+  </div>
+  <div id="map"></div>
+
+  <script>
+    // ★ここにGASで発行した「ウェブアプリのURL」を貼り付ける
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwBoIHf3nXhnJBmlxbv6T4FAgZ4bMJ8d6HLAXnRc1_1gptkfsyRxhu6RK6m28IHY2QX/exec";
+
+    const map = L.map('map').setView([36.6959, 137.2137], 15);
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      attribution: '© Google'
+    }).addTo(map);
+
+    let marker;
+
+    async function fetchLatestStatus() {
+      try {
+        const res = await fetch(GAS_API_URL);
+        const record = await res.json();
+
+        const status = record.status.value;
+        const lat = parseFloat(record.lat.value);
+        const lng = parseFloat(record.lng.value);
+        const dt = new Date(record.datetime.value).toLocaleString('ja-JP');
+
+        // 画面上部のバナーの色と文字を切り替え
+        const banner = document.getElementById('status-banner');
+        const statusText = document.getElementById('status-text');
+        const timeText = document.getElementById('time-text');
+
+        if (status === "SOS") {
+          banner.className = "header status-sos";
+          statusText.innerText = "🚨 【SOS】救助要請が発信されました";
+        } else {
+          banner.className = "header status-safe";
+          statusText.innerText = "✅ 【安全】無事が確認されました";
+        }
+        timeText.innerText = `最終受信: ${dt} (端末: ${record.device_id.value})`;
+
+        // 地図のピンを更新
+        if (marker) map.removeLayer(marker);
+        marker = L.marker([lat, lng]).addTo(map)
+          .bindPopup(`<b>状態: ${status}</b><br>時刻: ${dt}`).openPopup();
+        map.setView([lat, lng], 16);
+
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // 初回読み込み＆10秒ごとに自動更新
+    fetchLatestStatus();
+    setInterval(fetchLatestStatus, 10000);
+  </script>
+</body>
+</html>
